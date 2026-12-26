@@ -29,6 +29,22 @@ class AdapterTests(unittest.TestCase):
         self.adapter.start = lambda: None
         self.adapter.hub = Hub()
 
+    def test_gps_and_imu_from_the_stm32_board(self):
+        env = {'SENSORHUB_GPS_INSTANCE': 'controller', 'SENSORHUB_GPS_STREAM': 'gps',
+               'SENSORHUB_IMU_INSTANCE': 'controller', 'SENSORHUB_IMU_STREAM': 'imu'}
+        with patch.dict('os.environ', env):
+            adapter = SensorHubTelemetry()
+        adapter.start = lambda: None
+        adapter.hub = Hub()
+        adapter.hub.put('controller', 'gps', {'fix': True, 'latitude': 12.9, 'longitude': 77.6})
+        adapter.hub.put('controller', 'imu', {'heading_deg': 45.0, 'compass': 'NE',
+                                              'euler_deg': {'roll': 0, 'pitch': 1, 'yaw': -45}})
+        data = adapter.snapshot()
+        self.assertEqual(data['gps']['latitude'], 12.9)
+        self.assertEqual(data['imu']['data']['heading_deg'], 45.0)
+        self.assertEqual([d['name'] for d in data['devices']][-1], 'controller')
+        self.assertIn('controller (GPS)', [d['name'] for d in data['devices']])
+
     def test_disconnected_never_uses_mock_or_hardware(self):
         self.adapter.hub.connected = False
         with patch('bms_data.get_battery_snapshot', side_effect=AssertionError('hardware called')):

@@ -74,6 +74,19 @@ SENSORHUB_GPS_INSTANCE=gps
 SENSORHUB_IMU_INSTANCE=imu
 ```
 
+If the GPS and IMU are wired to the STM32 board, SensorHub publishes them from the
+controller instance. Point both there (instance and stream):
+
+```sh
+SENSORHUB_GPS_INSTANCE=controller
+SENSORHUB_GPS_STREAM=gps
+SENSORHUB_IMU_INSTANCE=controller
+SENSORHUB_IMU_STREAM=imu
+```
+
+The board sends no satellites-in-view, HDOP, quaternion, raw acceleration, angular
+velocity, magnetic field, gravity or calibration accuracy, so those show `--`.
+
 Restart `rover-dashboard` after changes. SensorHub retains all serial/I2C access;
 the dashboard only subscribes to messages. Check the `gps` and `imu` objects in
 `/telemetry/api/telemetry` for availability and diagnostic reasons.

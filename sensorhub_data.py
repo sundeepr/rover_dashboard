@@ -31,6 +31,10 @@ class SensorHubTelemetry:
         self.thread = None
         self.instances = {key: os.environ.get(f'SENSORHUB_{key.upper()}_INSTANCE', key)
                           for key in ('battery', 'gps', 'jetson', 'imu', 'controller')}
+        # GPS and IMU can come from their own drivers or from the STM32 board ('gps' and 'imu').
+        self.streams = {'battery': 'telemetry', 'jetson': 'stats', 'controller': 'telemetry',
+                        'gps': os.environ.get('SENSORHUB_GPS_STREAM', 'fix'),
+                        'imu': os.environ.get('SENSORHUB_IMU_STREAM', 'data')}
 
     def start(self):
         with self.lock:
@@ -45,10 +49,10 @@ class SensorHubTelemetry:
                 from vendor.sensorhub_client import Hub
                 hub = Hub(connect_timeout=5)
                 topics = []
-                for key, stream in [('battery', 'telemetry'), ('gps', 'fix'), ('jetson', 'stats'), ('imu', 'data'), ('controller', 'telemetry')]:
+                for key, stream in self.streams.items():
                     name = self.instances[key]
                     topics.extend([f'hub/sensors/{name}/{stream}', f'hub/meta/drivers/{name}/status'])
-                hub.watch(*topics)
+                hub.watch(*dict.fromkeys(topics))  # instances can share a heartbeat
                 self.hub = hub
             except Exception as exc:
                 if hub:
@@ -56,8 +60,8 @@ class SensorHubTelemetry:
                 self.reason = f'SensorHub unavailable: {type(exc).__name__}'
                 time.sleep(5)
 
-    def read(self, cache, key, stream, max_age):
-        name = self.instances[key]
+    def read(self, cache, key, max_age):
+        name, stream = self.instances[key], self.streams[key]
         entry = cache.get(f'hub/sensors/{name}/{stream}')
         heartbeat = cache.get(f'hub/meta/drivers/{name}/status')
         if not heartbeat or heartbeat[1] > 5:
@@ -73,11 +77,11 @@ class SensorHubTelemetry:
         self.start()
         connected = self.hub is not None and self.hub.is_connected()
         cache = self.hub.snapshot() if connected else {}
-        battery, battery_reason = self.read(cache, 'battery', 'telemetry', 20)
-        gps, gps_reason = self.read(cache, 'gps', 'fix', 5)
-        jetson, jetson_reason = self.read(cache, 'jetson', 'stats', 3)
-        imu, imu_reason = self.read(cache, 'imu', 'data', 2)
-        controller, controller_reason = self.read(cache, 'controller', 'telemetry', 2)
+        battery, battery_reason = self.read(cache, 'battery', 20)
+        gps, gps_reason = self.read(cache, 'gps', 5)
+        jetson, jetson_reason = self.read(cache, 'jetson', 3)
+        imu, imu_reason = self.read(cache, 'imu', 2)
+        controller, controller_reason = self.read(cache, 'controller', 2)
         status = {key: 'Unavailable' for key in ('cpuUsage', 'memoryUsage', 'cpuTemp', 'gpuUsage')}
         status.update(source='unavailable', updatedAt=None)
         jetson_payload = {'available': False, 'source': 'unavailable', 'details': [], 'error': jetson_reason}
@@ -166,7 +170,10 @@ class SensorHubTelemetry:
         for key, message, reason in [('battery', battery, battery_reason), ('gps', gps, gps_reason),
                                      ('jetson', jetson, jetson_reason), ('imu', imu, imu_reason),
                                      ('controller', controller, controller_reason)]:
-            devices.append({'name': self.instances[key], 'port': 'SensorHub',
+            name = self.instances[key]
+            if key in ('gps', 'imu') and name == self.instances['controller']:
+                name = f'{name} ({key.upper()})'  # tell the board's sensors apart in the list
+            devices.append({'name': name, 'port': 'SensorHub',
                             'available': message is not None, 'status': 'online' if message else reason})
         return {'connection': {'available': connected, 'message': 'SensorHub connected' if connected else self.reason},
                 'status': status, 'battery': battery_payload, 'gps': gps_payload, 'jetson': jetson_payload,
