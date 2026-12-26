@@ -201,3 +201,40 @@ Keep generated config private because it contains camera credentials.
 
 References: [MediaMTX browser playback](https://mediamtx.org/docs/read/web-browsers)
 and [WebRTC codec/network requirements](https://mediamtx.org/docs/features/webrtc-specific-features).
+
+## Full-screen desktop viewer (`viewer.py`)
+
+Three RTSP cameras and an IMU compass in a 2x2 grid, for a screen attached to the rover. It
+needs a desktop session and is separate from the web dashboard service.
+
+```sh
+sudo apt install python3-tk python3-opencv python3-pil python3-pil.imagetk python3-venv
+python3 -m venv --system-site-packages .venv-viewer
+.venv-viewer/bin/pip install eclipse-zenoh==1.10.1 msgpack==1.1.1
+
+export CAMERA_PASSWORD='...'
+.venv-viewer/bin/python viewer.py \
+  --camera 'rtsp://admin:${CAMERA_PASSWORD}@10.0.1.101:554/video/live?channel=1&subtype=1' \
+  --camera 'rtsp://admin:${CAMERA_PASSWORD}@10.0.1.102:554/video/live?channel=1&subtype=1' \
+  --camera 'rtsp://admin:${CAMERA_PASSWORD}@10.0.1.103:554/video/live?channel=1&subtype=1' \
+  --name Front --name Down --name Rear
+```
+
+Keep the single quotes: the viewer expands the variable, so the password stays out of shell
+history and the process list. The IMU defaults to `controller/imu`; for the Jetson `bno08x`
+driver use `--imu-instance imu --imu-stream data`. `--windowed` skips full screen. Esc or q
+quits, F11 toggles.
+
+### Start at boot
+
+Run as the desktop user, not with `sudo`:
+
+```sh
+./deploy/install_viewer.sh
+nano ~/.config/rover-viewer/viewer.env   # camera URLs and password
+```
+
+Then turn on Automatic Login for that user (Settings > Users). The installer adds
+`~/.config/autostart/rover-viewer.desktop`, so the viewer opens when the desktop starts. It
+restarts after a crash; Esc or q closes it until the next login. Delete that file to stop it
+starting. Rerun the installer if you move this folder.

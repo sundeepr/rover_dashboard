@@ -8,3 +8,4 @@ dist/
 
 # Local camera credentials
 cameras.local.json
+.venv-viewer/
