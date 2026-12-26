@@ -23,6 +23,14 @@ def timestamp(message):
     return datetime.fromtimestamp(message.t_wall_ns / 1e9, timezone.utc).isoformat()
 
 
+def battery_type(protocol):
+    """'Daly BMS d2' or 'JK-BMS JK02_32S', from the hub's protocol field."""
+    protocol = protocol or ''
+    if protocol.startswith('daly_'):
+        return f"Daly BMS {protocol.removeprefix('daly_')}"
+    return f'JK-BMS {protocol}'
+
+
 class SensorHubTelemetry:
     def __init__(self):
         self.hub = None
@@ -114,7 +122,7 @@ class SensorHubTelemetry:
                 'charging': data.get('charge_mos_on'), 'discharging': data.get('discharge_mos_on'),
                 'operation_mode': data.get('operation_mode'),
                 'errors': '; '.join(a['message'] for a in alerts if a['severity'] == 'fault') or 'None',
-                'device_type': f"JK-BMS {data.get('protocol', '')}"},
+                'device_type': battery_type(data.get('protocol'))},
                 'simulator' if data.get('protocol') == 'simulated' else 'sensorhub')
             battery_payload.update(alerts=alerts, errorMask=f"0x{data.get('error_mask', 0):08X}", updatedAt=timestamp(battery))
             if battery_payload['status'] == 'Healthy' and any(a['severity'] == 'warning' for a in alerts):

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from sensorhub_data import SensorHubTelemetry
+from sensorhub_data import SensorHubTelemetry, battery_type
 
 
 def message(data):
@@ -63,6 +63,10 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result['summary']['current'], '-0.85 A')
         self.assertEqual(result['status'], 'Warning')
         self.assertEqual(result['errorMask'], '0x00080000')
+
+    def test_battery_type_names_the_bms(self):
+        self.assertEqual(battery_type('daly_d2'), 'Daly BMS d2')
+        self.assertEqual(battery_type('JK02_32S'), 'JK-BMS JK02_32S')
 
     def test_stale_and_degraded(self):
         for age, state, heartbeat_age in [(21,'running',0),(0,'degraded',0),(0,'running',6)]:
